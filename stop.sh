@@ -2,29 +2,30 @@
 
 echo "[INFO] Stopping and deleting containers..."
 
-if command -v docker &> /dev/null && docker compose version &> /dev/null; then
-    echo "[INFO] Found 'docker compose'. Stopping containers..."
+if command -v docker &> /dev/null && docker compose version &> /dev/null && docker ps &> /dev/null; then
+    echo "[INFO] Found active 'docker compose'. Stopping containers..."
     docker compose down
     if [ $? -ne 0 ]; then
         echo "[ERROR] Failed to stop containers with docker compose."
         exit 1
     fi
-elif command -v docker-compose &> /dev/null; then
-    echo "[INFO] Found 'docker-compose'. Stopping containers..."
+elif command -v docker-compose &> /dev/null && docker ps &> /dev/null; then
+    echo "[INFO] Found active 'docker-compose'. Stopping containers..."
     docker-compose down
     if [ $? -ne 0 ]; then
         echo "[ERROR] Failed to stop containers with docker-compose."
         exit 1
     fi
-elif command -v nerdctl &> /dev/null; then
-    echo "[INFO] Found 'nerdctl'. Stopping containers via nerdctl compose..."
+elif command -v nerdctl &> /dev/null && nerdctl ps &> /dev/null; then
+    echo "[INFO] Found active 'nerdctl'. Stopping containers via nerdctl compose..."
     nerdctl compose down
     if [ $? -ne 0 ]; then
         echo "[ERROR] Failed to stop containers with nerdctl compose."
         exit 1
     fi
 else
-    echo "[ERROR] Neither docker compose, docker-compose, nor nerdctl was found in your PATH."
+    echo "[ERROR] No active container orchestrator daemon found (docker or nerdctl)."
+    echo "Please ensure Docker Desktop or Rancher Desktop is running and responsive."
     exit 1
 fi
 
