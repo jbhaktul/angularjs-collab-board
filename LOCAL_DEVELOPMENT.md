@@ -11,13 +11,23 @@ This guide explains how to run the collaboration board locally using **Rancher D
 
 ---
 
-## 🚀 Section 1: Running with Nerdctl Compose (Recommended)
+## 🚀 Section 1: Running with Compose (Recommended)
 *Launches the app and MongoDB container easily using compose.*
 
 > [!IMPORTANT]
-> **Quick Start Command:**
-> Run this command in your terminal within the project root directory:
+> **Quick Start Scripts:**
+> We have provided convenient helper scripts to start and stop the application:
+> - **Windows (PowerShell / Command Prompt)**:
+>   - Run `.\start.bat` to build and start containers in the background.
+>   - Run `.\stop.bat` to stop and delete the containers.
+> - **macOS / Linux / WSL**:
+>   - Run `./start.sh` to build and start containers in the background.
+>   - Run `./stop.sh` to stop and delete the containers.
+>
+> If you prefer to run the commands directly in your terminal:
 > ```bash
+> docker compose up --build
+> # Or using nerdctl if using containerd directly in Rancher Desktop:
 > nerdctl compose up --build
 > ```
 
