@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html ng-app="app">
+<html ng-app="app" ng-strict-di>
 <meta http-equiv="X-UA-Compatible" content="IE=Edge">
 <head>
 	<title>AngularJS CollabBoard</title>
@@ -25,13 +25,13 @@
 	</nav>
 	
 	<div class="container main-container mt-5 pt-5">
-		<div sticky-note ng-repeat="note in notes" note="note" class="card sticky-note-class shadow-sm border-0" ondelete="deleteNote(id)">
+		<div sticky-note ng-repeat="note in notes track by note.id" note="note" class="card sticky-note-class shadow-sm border-0" ondelete="deleteNote(id)">
 			<div class="card-body p-3">
 				<div class="d-flex justify-content-between align-items-center mb-2">
-					<input ng-model="note.title" ng-change="updateNote(note)" type="text" class="title fw-bold" placeholder="Note Title"></input>
+					<input ng-model="note.title" ng-model-options="{ updateOn: 'default blur', debounce: { default: 300, blur: 0 } }" ng-change="updateNote(note)" type="text" class="title fw-bold" placeholder="Note Title"></input>
 					<button type="button" class="btn-close" ng-click="deleteNote(note.id)" aria-label="Close"></button>
 				</div>
-				<textarea ng-model="note.body" rows="6" ng-change="updateNote(note)" class="body form-control border-0 bg-transparent px-0" placeholder="Type your note here...">{{note.body}}</textarea>
+				<textarea ng-model="note.body" ng-model-options="{ updateOn: 'default blur', debounce: { default: 300, blur: 0 } }" rows="6" ng-change="updateNote(note)" class="body form-control border-0 bg-transparent px-0" placeholder="Type your note here..."></textarea>
 			</div>
 		</div>
 	</div>

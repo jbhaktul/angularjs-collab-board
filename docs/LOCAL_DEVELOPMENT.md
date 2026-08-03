@@ -16,7 +16,7 @@ This guide explains how to run the collaboration board locally using **Rancher D
 
 > [!IMPORTANT]
 > **Quick Start Scripts:**
-> We have provided convenient helper scripts to start and stop the application:
+> We have provided convenient helper scripts in the project root to start and stop the application:
 > - **Windows (PowerShell / Command Prompt)**:
 >   - Run `.\start.bat` to build and start containers in the background.
 >   - Run `.\stop.bat` to stop and delete the containers.
@@ -24,7 +24,7 @@ This guide explains how to run the collaboration board locally using **Rancher D
 >   - Run `./start.sh` to build and start containers in the background.
 >   - Run `./stop.sh` to stop and delete the containers.
 >
-> If you prefer to run the commands directly in your terminal:
+> If you prefer to run the commands directly in your terminal from the root directory:
 > ```bash
 > docker compose up --build
 > # Or using nerdctl if using containerd directly in Rancher Desktop:

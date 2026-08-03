@@ -5,13 +5,13 @@ This guide explains how to package, build, and deploy the collaboration board fo
 ---
 
 ## 📦 1. Build the Production Image
-To build a production-ready Docker image of the application, execute:
+To build a production-ready Docker image of the application, execute from the project root:
 
 ```bash
 docker build -t collab-board-prod .
 ```
 
-This uses the [Dockerfile](file:///c:/PROJECTS/angularjs-collab-board/Dockerfile) which installs dependencies and copies the application files.
+This uses the [Dockerfile](../Dockerfile) which installs dependencies and copies the application files.
 
 ---
 
