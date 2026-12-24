@@ -250,7 +250,7 @@ app.controller('MainCtrl', ['$scope', '$timeout', 'socket', 'notePositioner', fu
 
 	$scope.notes = [];
 	$scope.boardConfig = {
-		maxNotes: 500,
+		maxNotes: 1000,
 		maxTitleLength: 200,
 		maxBodyLength: 10000
 	};

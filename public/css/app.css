@@ -156,6 +156,24 @@ body::before {
 	font-size: 1.25rem;
 }
 
+.note-counter {
+	font-size: 0.85rem;
+	font-weight: 600;
+	letter-spacing: 0.2px;
+	padding: 0.5rem 0.9rem;
+	color: #e5e7eb;
+	background-color: rgba(255, 255, 255, 0.1);
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	font-variant-numeric: tabular-nums;
+	transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.note-counter.is-limit {
+	color: #fecaca;
+	background-color: rgba(220, 53, 69, 0.25);
+	border-color: rgba(220, 53, 69, 0.5);
+}
+
 #createButton {
 	font-weight: 600;
 	letter-spacing: 0.2px;

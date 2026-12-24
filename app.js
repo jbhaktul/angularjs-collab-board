@@ -17,7 +17,7 @@ const port = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URI;
 const DB_PATH = path.join(__dirname, 'notes.json');
 const parsedMaxNotes = parseInt(process.env.MAX_NOTES, 10);
-const MAX_NOTES = Number.isNaN(parsedMaxNotes) ? 500 : parsedMaxNotes; // 0 = unlimited
+const MAX_NOTES = Number.isNaN(parsedMaxNotes) ? 1000 : parsedMaxNotes; // 0 = unlimited
 const MAX_TITLE_LENGTH = 200;
 const MAX_BODY_LENGTH = 10000;
 const SAVE_DEBOUNCE_MS = 500;

@@ -18,7 +18,13 @@
 			<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#siteNavBar" aria-controls="siteNavBar" aria-expanded="false" aria-label="Toggle navigation">
 				<span class="navbar-toggler-icon"></span>
 			</button>
-			<div class="collapse navbar-collapse justify-content-end" id="siteNavBar">
+			<div class="collapse navbar-collapse justify-content-end align-items-center gap-3" id="siteNavBar">
+				<span id="noteCounter"
+					  class="note-counter badge rounded-pill"
+					  ng-class="{'is-limit': boardConfig.maxNotes > 0 && notes.length >= boardConfig.maxNotes}"
+					  aria-live="polite">
+					<span ng-bind="notes.length"></span><span ng-if="boardConfig.maxNotes > 0"> / {{boardConfig.maxNotes}}</span> Notes
+				</span>
 				<button id="createButton"
 						ng-click="createNote()"
 						ng-disabled="boardConfig.maxNotes > 0 && notes.length >= boardConfig.maxNotes"
