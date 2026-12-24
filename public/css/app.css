@@ -1,43 +1,77 @@
 body {
-	background: url(/images/bg_corkboard.jpg) top left repeat fixed;
 	font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 	color: #212529;
+	background-color: #d8c3a5;
 }
 
-/* Subtle overlay to soften the corkboard texture */
+/* Fixed compositor layer for corkboard texture + subtle darkening overlay (avoids background-attachment: fixed repaints) */
 body::before {
 	content: "";
 	position: fixed;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	background-color: rgba(0, 0, 0, 0.05); /* Slight darkening for better contrast */
+	inset: 0;
+	background:
+		linear-gradient(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.05)),
+		url(/images/bg_corkboard.jpg) top left repeat;
 	z-index: -1;
+	pointer-events: none;
+}
+
+.board-alert {
+	position: fixed;
+	top: 72px;
+	right: 24px;
+	z-index: 1050;
+	max-width: 360px;
 }
 
 .main-container {
 	min-height: 100vh;
 	position: relative;
-	padding-top: 80px; 
+	padding-top: 80px;
 }
 
 .sticky-note-class {
 	position: absolute;
+	top: 0;
+	left: 0;
 	width: 300px;
 	background-color: #ffffff;
 	border-radius: 16px !important;
-	transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s ease;
+	transform: translate3d(var(--note-x, 10px), var(--note-y, 60px), 0);
+	transition: box-shadow 0.2s ease;
 	cursor: grab;
 	z-index: 10;
+	contain: layout style;
+	touch-action: none;
+	user-select: none;
 	/* Add subtle paper-like border */
 	border: 1px solid rgba(0, 0, 0, 0.08) !important;
 }
 
-.sticky-note-class:active {
+.sticky-note-class.is-dragging {
 	cursor: grabbing;
-	transform: scale(1.02);
+	transform: translate3d(var(--note-x, 10px), var(--note-y, 60px), 0) scale(1.02);
+	box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18) !important;
 	z-index: 100;
+	will-change: transform;
+}
+
+.sticky-note-class.is-remote-moving {
+	transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+	will-change: transform;
+}
+
+.sticky-note-class.is-new {
+	animation: noteFadeIn 0.2s ease-out;
+}
+
+@keyframes noteFadeIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
 }
 
 .sticky-note-class:hover {
@@ -58,6 +92,7 @@ body::before {
 	padding: 0;
 	outline: none;
 	margin-bottom: 0.5rem;
+	user-select: text;
 }
 
 .sticky-note-class .title::placeholder {
@@ -74,6 +109,7 @@ body::before {
 	outline: none;
 	padding: 0;
 	min-height: 120px;
+	user-select: text;
 }
 
 .sticky-note-class .body:focus {

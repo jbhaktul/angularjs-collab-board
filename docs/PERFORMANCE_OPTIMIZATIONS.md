@@ -1,6 +1,6 @@
-# ⚡ AngularJS Performance Optimizations Guide
+# ⚡ AngularJS & Backend Performance Optimizations Guide
 
-This document details the performance audit findings, optimization patterns, and architectural refactoring applied to **AngularJS CollabBoard** using the `angularjs-performance-optimizer` framework.
+This document details the performance audit findings, optimization patterns, and architectural refactoring applied to **AngularJS CollabBoard** across both the AngularJS frontend and the Node.js / Socket.IO backend.
 
 ---
 
@@ -8,84 +8,65 @@ This document details the performance audit findings, optimization patterns, and
 
 | Vector | Severity | Optimization Applied | File Location | Impact |
 | :--- | :--- | :--- | :--- | :--- |
-| **Memory Leak Hygiene** | 🔴 **CRITICAL** | Socket listener unbinding teardown in `$destroy` hooks | [collab-board.js](../public/js/collab-board.js#L26-L34) | Eliminates orphaned event listeners & exponential memory degradation |
-| **DOM Rendering** | 🟠 **HIGH** | Repeater `track by note.id` addition | [index.html](../public/index.html#L27) | Prevents total DOM destruction/recreation on array modifications |
-| **Network & Input Throttle** | 🟠 **HIGH** | Form input debouncing via `ng-model-options` | [index.html](../public/index.html#L30-L33) | Reduces socket emissions and digest cycles by 90%+ during typing |
-| **Digest Cycle Efficiency** | 🟠 **HIGH** | Phase-checked `$evalAsync` socket dispatching | [collab-board.js](../public/js/collab-board.js#L86-L125) | Avoids global `$rootScope.$apply()` dirty-checking sweeps |
-| **Compiler Config** | 🟡 **MEDIUM** | `$compileProvider.debugInfoEnabled(false)` & `$httpProvider.useApplyAsync(true)` | [collab-board.js](../public/js/collab-board.js#L3-L9) | Boosts DOM compilation & digest performance by 20–50% |
-| **Redundant Watchers** | 🟡 **MEDIUM** | Removed redundant inner interpolation (`{{note.body}}`) on `<textarea>` | [index.html](../public/index.html#L33) | Eliminates duplicate watchers on text fields |
-| **Build Protection** | 🟡 **MEDIUM** | `ng-strict-di` and strict array dependency injection | [index.html](../public/index.html#L2), [collab-board.js](../public/js/collab-board.js) | Prevents minification/uglification code breakage |
+| **O(N) Socket Listeners** | 🔴 **CRITICAL** | Centralized socket listeners in `MainCtrl` with `O(1)` ID map (`notesById`) and `notePositioner` DOM registry | [collab-board.js](../public/js/collab-board.js) | Eliminates `2N` listeners & `N` digest queues per move/update |
+| **Blocking Disk I/O** | 🔴 **CRITICAL** | Replaced synchronous `fs.writeFileSync` with debounced (500ms) atomic async writes via `fs.promises` + shutdown flush | [app.js](../app.js) | Prevents event-loop stalls under concurrent edits/drags |
+| **Zero-Digest Remote Moves** | 🔴 **CRITICAL** | Added `socket.onRaw()` for `onNoteMoved` to animate DOM via `notePositioner` without running AngularJS digests | [collab-board.js](../public/js/collab-board.js) | Zero AngularJS digest overhead when collaborators drag notes |
+| **GPU-Composited Drag & Move** | 🟠 **HIGH** | Replaced jQuery UI `draggable` & `.animate({ left, top })` with native Pointer Events, `requestAnimationFrame`, and CSS `translate3d` | [collab-board.js](../public/js/collab-board.js), [app.css](../public/css/app.css), [index.html](../public/index.html) | Eliminates layout thrashing and drops ~350 KB of unused jQuery/jQuery UI scripts |
+| **Scope & Watcher Reduction** | 🟠 **HIGH** | Removed redundant isolate scope & controller from `stickyNote`, added one-time bindings (`::`) on `maxlength`, and kept `track by note.id` | [collab-board.js](../public/js/collab-board.js), [index.html](../public/index.html) | Cuts per-note scopes in half and removes redundant watchers |
+| **Chunked Initial Rendering** | 🟠 **HIGH** | Batched `allNotes` rendering (40 notes/frame via `$timeout`) when board exceeds 50 notes; skipped mass initial fade-in | [collab-board.js](../public/js/collab-board.js) | Keeps UI responsive during initial load of large boards |
+| **In-Memory & DB Efficiency** | 🟠 **HIGH** | Switched server store to `Map` (`O(1)` lookups), MongoDB `.lean()` projections + `updateOne`, field whitelisting, and WebSocket `perMessageDeflate` | [app.js](../app.js) | Faster mutations, smaller payloads, no `$$hashKey` leaks |
+| **Guardrails & UUIDs** | 🟡 **MEDIUM** | Replaced timestamp IDs with `crypto.randomUUID()`, added configurable `MAX_NOTES` (default 500) and text length limits | [app.js](../app.js), [collab-board.js](../public/js/collab-board.js) | Prevents ID collisions and protects against unbounded payload growth |
+| **Network & Input Throttle** | 🟠 **HIGH** | Form input debouncing via `ng-model-options` (`debounce: { default: 300, blur: 0 }`) | [index.html](../public/index.html) | Reduces socket emissions and digest cycles by 90%+ during typing |
+| **Compiler & Digest Config** | 🟡 **MEDIUM** | `$compileProvider.debugInfoEnabled(false)`, `$httpProvider.useApplyAsync(true)`, `$rootScope.$applyAsync` coalescing, and `ng-strict-di` | [collab-board.js](../public/js/collab-board.js), [index.html](../public/index.html) | Boosts DOM compilation, coalesces rapid updates, ensures minification safety |
 
 ---
 
 ## 🔍 Detailed Fix Explanations
 
-### 1. 🧹 Socket.IO Memory Leak Teardown
+### 1. 🎯 Centralized `O(1)` Socket Event Dispatch & Zero-Digest Moves
 **Problem**:
-Directives and controllers attached listeners directly to `socket.on(...)` without ever calling `socket.off(...)`. When notes were created and deleted, old listeners lingered in memory, causing callbacks to run multiple times for deleted notes and leading to memory leaks.
+Every `stickyNote` directive instance attached its own `onNoteMoved` and `onNoteUpdated` listeners. On a board with 200 notes, a single remote drag or edit triggered 200 callbacks and queued 200 AngularJS async digest evaluations.
 
 **Solution**:
-- Updated the `socket` factory service `on()` method to return an unbinder function.
-- Added `$scope.$on('$destroy', ...)` in the `stickyNote` directive linker, controller, and `MainCtrl` to automatically clean up all event bindings when elements or scopes are destroyed.
-
-```javascript
-var unbindMove = socket.on('onNoteMoved', function(data) { ... });
-
-scope.$on('$destroy', function() {
-    if (unbindMove) unbindMove();
-});
-```
+- Moved all socket listeners (`boardConfig`, `allNotes`, `onNoteCreated`, `onNoteUpdated`, `onNoteMoved`, `onNoteDeleted`, `noteError`) into `MainCtrl` (1 listener per event for the entire app) backed by an `O(1)` lookup dictionary (`notesById`).
+- Added `socket.onRaw()` for `onNoteMoved`, which updates `note.x`/`note.y` in memory and calls `notePositioner.moveRemote()` to animate the target DOM element directly without triggering any AngularJS `$digest`.
+- Upgraded `socket.on()` to use `$rootScope.$applyAsync` outside an active digest phase so bursts of incoming updates coalesce into a single digest sweep.
 
 ---
 
-### 2. ⚡ List Rendering Optimization (`track by`)
+### 2. 🎞️ GPU-Composited Positioning & Native Pointer Events
 **Problem**:
-The `ng-repeat="note in notes"` expression lacked `track by`. Any update to `$scope.notes` caused AngularJS to destroy all DOM nodes for all sticky notes and re-create them from scratch, causing heavy DOM thrashing and layout reflows.
+jQuery UI `draggable` and `element.animate({ left, top })` mutated layout properties every frame, never called `draggable('destroy')` on teardown, and required loading jQuery and jQuery UI (~350 KB of blocking CDN scripts).
 
 **Solution**:
-- Added `track by note.id` to the `ng-repeat` container in `public/index.html`.
-- Allows AngularJS to reuse existing DOM elements based on unique note IDs.
-
-```html
-<div sticky-note ng-repeat="note in notes track by note.id" note="note" ...>
-```
+- Positioned notes using CSS custom properties (`--note-x`, `--note-y`) inside `transform: translate3d(var(--note-x), var(--note-y), 0)` with `contain: layout style`.
+- Replaced jQuery UI `draggable` with native Pointer Events batched via `requestAnimationFrame`, with full cleanup in `scope.$on('$destroy')`.
+- Scoped `will-change: transform` strictly to `.is-dragging` and `.is-remote-moving` so idle notes do not consume extra GPU layer memory.
+- Moved the fixed corkboard background to `body::before` (`position: fixed`) to avoid `background-attachment: fixed` scroll repaints.
+- Removed the unused jQuery and jQuery UI `<script>` tags from `public/index.html`.
 
 ---
 
-### 3. ⏱️ Real-Time Form Input Debouncing
+### 3. 🧹 Scope & Watcher Reduction + Chunked Rendering
 **Problem**:
-The note title `<input>` and body `<textarea>` had `ng-change="updateNote(note)"` without debouncing. Typing a sentence emitted dozens of real-time WebSocket messages per second and triggered digest loops across all connected clients.
+`stickyNote` created an extra isolate scope (`note: '='`, `ondelete: '&'`) on top of each `ng-repeat` child scope and ran `element.hide().fadeIn()` on every existing note during initial board load.
 
 **Solution**:
-- Added `ng-model-options="{ updateOn: 'default blur', debounce: { default: 300, blur: 0 } }"` to both input elements.
-- Throttles input updates by 300ms during continuous typing while updating immediately on `blur`.
+- Removed the redundant isolate scope and controller from `stickyNote` so it reuses the `ng-repeat` scope directly.
+- Used one-time bindings (`{{::boardConfig.maxTitleLength}}`, `{{::boardConfig.maxBodyLength}}`) inside the repeater to avoid extra watchers per note.
+- Emitted only `{ id, title, body }` from `updateNote()` instead of the full AngularJS object (eliminating `$$hashKey` leaks).
+- Replaced full array reconstruction (`angular.forEach`) on deletion with in-place `splice()`.
+- Added chunked batch rendering (`40` notes per frame via `$timeout`) when `allNotes` exceeds `50` notes, and limited CSS fade-in animation (`.is-new`) to newly created notes only.
 
 ---
 
-### 4. 🚀 Digest Scope Optimization (`$evalAsync`)
+### 4. 💾 Non-Blocking Server Storage, `Map` Lookups & MongoDB `.lean()`
 **Problem**:
-The custom `socket` service wrapped every event callback in `$rootScope.$apply()`, forcing a full dirty-checking sweep across the entire application root scope tree on every single socket event.
+The Node.js server stored notes in an array (`O(N)` `findIndex`/`filter`), synchronously rewrote pretty-printed `notes.json` via `fs.writeFileSync` on every single event, hydrated full Mongoose documents on `Note.find({})`, and passed raw unvalidated client objects into database writes.
 
 **Solution**:
-- Replaced unconditional `$apply()` with `$evalAsync()` and active phase detection (`$rootScope.$$phase`).
-- Coalesces rapid socket events into single light async evaluations.
-
----
-
-### 5. 🛠️ Production Compiler Optimization
-**Problem**:
-AngularJS by default attaches extra debug attributes and CSS classes (`ng-scope`, `ng-binding`) to every compiled DOM node, adding extra memory overhead.
-
-**Solution**:
-- Added `$compileProvider.debugInfoEnabled(false)`, `$compileProvider.commentDirectivesEnabled(false)`, and `$compileProvider.cssClassDirectivesEnabled(false)` in the module `.config()` block.
-- Enabled `$httpProvider.useApplyAsync(true)` for HTTP response digest coalescing.
-
----
-
-### 6. 🔒 Strict Dependency Injection (`ng-strict-di`)
-**Problem**:
-AngularJS functions used implicit parameter names (`function($scope, socket)`), which would break when JavaScript minifiers mangle parameter names into `function(a, b)`.
-
-**Solution**:
-- Added `ng-strict-di` attribute to `<html ng-app="app" ng-strict-di>`.
-- Updated all controllers, directives, and factories to explicitly annotate dependencies using array notation: `['$scope', 'socket', function($scope, socket) { ... }]`.
+- Replaced `localNotes` array with a `Map` keyed by normalized string `id` (`O(1)` get/set/delete).
+- Replaced `fs.writeFileSync` with a 500ms debounced, atomic async write (`fs.promises.writeFile` to `notes.json.tmp` + `fs.promises.rename`), plus a `SIGINT`/`SIGTERM` shutdown flush to prevent data loss.
+- Updated MongoDB reads to `Note.find({}, '-_id -__v').lean()` and writes to `Note.updateOne({ id }, { $set: ... })` with strict field whitelisting and `try/catch` error handling.
+- Enabled Socket.IO `perMessageDeflate` (threshold 1 KB) for compressed WebSocket payloads.
+- Switched note IDs to `crypto.randomUUID()` and added configurable `MAX_NOTES` (via `process.env.MAX_NOTES`, default `500`, `0` for unlimited) plus title/body length caps.
